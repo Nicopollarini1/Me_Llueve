@@ -51,34 +51,60 @@ const C=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO
 const nom=d=>C[Math.round(d/22.5)%16];
 let day=0, ready=false;
 
+// Varias fuentes: Open-Meteo devuelve en una sola llamada los modelos de distintos servicios meteorológicos
+const MODELS=[["ecmwf_ifs025","ECMWF (Europa)"],["gfs_seamless","GFS (EE.UU.)"],["icon_seamless","ICON (Alemania)"],
+  ["gem_seamless","GEM (Canadá)"],["ukmo_seamless","UKMO (R. Unido)"],["meteofrance_seamless","Météo-France"]];
+const VARS="precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,apparent_temperature,cloud_cover,uv_index,visibility,is_day";
+const url=t=>`https://api.open-meteo.com/v1/forecast?latitude=${t.lat}&longitude=${t.lon}&hourly=${VARS}`+
+  `&forecast_days=2&wind_speed_unit=kmh&timezone=America%2FArgentina%2FBuenos_Aires`;
+async function getJSON(u){const r=await fetch(u); if(!r.ok)throw new Error(r.status); return r.json();}
+
 async function load(){
   try{
     await Promise.all(TRIPS.map(async t=>{
-      const u=`https://api.open-meteo.com/v1/forecast?latitude=${t.lat}&longitude=${t.lon}`+
-  `&hourly=precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,apparent_temperature,cloud_cover,uv_index,visibility,is_day`+
-  `&forecast_days=2&wind_speed_unit=kmh&timezone=America%2FArgentina%2FBuenos_Aires`;
-      t.data=(await (await fetch(u)).json()).hourly;
+      try{ // multi-modelo; si falla, vuelve al pronóstico único de siempre
+        t.data=(await getJSON(url(t)+"&models="+MODELS.map(m=>m[0]).join(","))).hourly; t.models=MODELS;
+      }catch(e){ t.data=(await getJSON(url(t))).hourly; t.models=[["","Open-Meteo"]]; }
     }));
     ready=true; render();
   }catch(e){ document.getElementById("out").innerHTML='<div id="msg">Sin conexión 📡</div>'; }
 }
 
+const num=a=>a.filter(x=>x!=null&&!isNaN(x));
+const sum=a=>a.reduce((x,y)=>x+y,0), mean=a=>a.length?sum(a)/a.length:null;
+const median=a=>{a=num(a).sort((x,y)=>x-y); if(!a.length)return null; const m=a.length>>1; return a.length%2?a[m]:(a[m-1]+a[m])/2;};
+const F={avg:a=>mean(a),max:a=>a.length?Math.max(...a):null,min:a=>a.length?Math.min(...a):null,sum:a=>a.length?sum(a):null};
+
 function render(){
   const out=document.getElementById("out"); out.innerHTML="";
   TRIPS.forEach(tr=>{
     const ix=tr.h.map(h=>day*24+h);
-    const g=k=>ix.map(i=>tr.data[k][i]);
-    const av=k=>g(k).reduce((a,b)=>a+b,0)/ix.length;
-    const prob=Math.max(...g("precipitation_probability"));
-    const mm=g("precipitation").reduce((a,b)=>a+b,0);
-    const gust=Math.max(...g("wind_gusts_10m"));
-    const avg=av("wind_speed_10m"), dFrom=g("wind_direction_10m")[0];
+    const ser=(k,m)=>num(ix.map(i=>(tr.data[m?k+"_"+m:k]||[])[i]));
+    // estadísticas de cada modelo para el horario del viaje
+    const S=tr.models.map(([m,name])=>{
+      const p=ser("precipitation",m), w=ser("wind_speed_10m",m), d=ser("wind_direction_10m",m);
+      if(!p.length||!w.length)return null;
+      let u=0,v=0; w.forEach((s,i)=>{if(d[i]!=null){u+=s*Math.sin(rad(d[i]));v+=s*Math.cos(rad(d[i]));}});
+      return {name,mm:sum(p),prob:F.max(ser("precipitation_probability",m)),avg:mean(w),
+        gust:F.max(ser("wind_gusts_10m",m))??F.max(w),u,v};
+    }).filter(Boolean);
+    if(!S.length){out.insertAdjacentHTML("beforeend",`<div id="msg">${tr.n}: sin datos</div>`);return;}
+    const n=S.length;
+    // mediana entre modelos para el resto de variables
+    const cmb=(k,f)=>median(tr.models.map(([m])=>F[f](ser(k,m))));
+
+    const mm=median(S.map(s=>s.mm)), agree=S.filter(s=>s.mm>=MM_WARN).length;
+    const eps=num(S.map(s=>s.prob));
+    const prob=Math.round(n==1?(eps[0]??agree*100):eps.length?(mean(eps)+100*agree/n)/2:100*agree/n);
+    const avg=median(S.map(s=>s.avg)), gust=median(S.map(s=>s.gust)), gustMax=Math.max(...S.map(s=>s.gust));
+    const dFrom=(Math.atan2(sum(S.map(s=>s.u)),sum(S.map(s=>s.v)))*180/Math.PI+360)%360;
+    const dudoso=n>2&&agree/n>=.3&&agree/n<=.7;
     // por tramo: de frente = viento * cos(ángulo), lateral = viento * sen(ángulo)
     const L=tr.legs.map(l=>{const a=rad(dFrom-l.r);return{w:l.w,c:Math.cos(a),s:Math.sin(a)};});
     const head=L.reduce((x,l)=>x+l.w*avg*l.c,0), side=L.reduce((x,l)=>x+l.w*avg*l.s,0);
-    const ap=Math.round(av("apparent_temperature")), temp=Math.round(av("temperature_2m"));
-    const nubes=av("cloud_cover"), uv=Math.max(...g("uv_index")), vis=Math.min(...g("visibility"));
-    const oscuro=g("is_day").includes(0);
+    const ap=Math.round(cmb("apparent_temperature","avg")), temp=Math.round(cmb("temperature_2m","avg"));
+    const nubes=cmb("cloud_cover","avg")??0, uv=cmb("uv_index","max")??0, vis=cmb("visibility","min")??1e9;
+    const oscuro=tr.models.some(([m])=>ser("is_day",m).includes(0));
 
     const rainB=prob>=P_BAD||mm>=MM_BAD, rainW=prob>=P_WARN||mm>=MM_WARN;
     // se evalúa el peor tramo
@@ -97,12 +123,14 @@ function render(){
 
     const dir=Math.abs(head)<10?"de costado":head>0?"en contra":"a favor";
     const tips=[];
+    if(dudoso)tips.push("🤷 Modelos no coinciden");
     if(oscuro)tips.push("🔦 Luces");
     if(fog&&txt!="Niebla: ojo")tips.push("🌫 Niebla");
     if(ap<=8)tips.push("🧤 Abrigate");
     if(ap>=30)tips.push("💧 Agua");
     if(uv>=6)tips.push("🧴 Protector");
     const cielo=nubes<25?"☀️ Soleado":nubes<60?"🌤 Parcial":"☁️ Nublado";
+    const fuentes=S.map(s=>`${s.name}: ${s.mm.toFixed(1)} mm${s.prob!=null?` (${Math.round(s.prob)}%)`:""} · ${Math.round(s.avg)} km/h, ráf. ${Math.round(s.gust)}`).join("<br>");
 
     out.insertAdjacentHTML("beforeend",`<div class="card ${lvl}">
       <div class="when">${tr.n} · ${tr.t}</div>
@@ -112,14 +140,16 @@ function render(){
         <span class="chip">🌧 ${prob}%</span>
         <span class="chip">💨 ${Math.round(avg)} ${dir}</span>
         <span class="chip">🌡 ${ap}°</span>
+        ${n>1?`<span class="chip">📊 ${agree}/${n} ven lluvia</span>`:""}
         ${tips.map(t=>`<span class="tip">${t}</span>`).join("")}
       </div>
       <details><summary>Ver detalle</summary>
         ${cielo} · UV ${uv.toFixed(0)}<br>
-        Lluvia: ${mm.toFixed(1)} mm<br>
-        Viento del ${nom(dFrom)} · ráfagas ${Math.round(gust)} km/h<br>
+        Lluvia: ${mm.toFixed(1)} mm${n>1?" (mediana)":""}<br>
+        Viento del ${nom(dFrom)} · ráfagas ${Math.round(gust)} km/h${gustMax>gust+5?` (hasta ${Math.round(gustMax)})`:""}<br>
         Temp. ${temp}° (sensación ${ap}°)
         ${Math.abs(side)>=5?`<br>Lateral ${side>0?"derecha":"izquierda"} ${Math.round(Math.abs(side))} km/h`:""}
+        ${n>1?`<br><br><b>Por fuente (${n}):</b><br>${fuentes}`:""}
       </details></div>`);
   });
 }
