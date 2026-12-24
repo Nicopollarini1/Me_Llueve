@@ -6,37 +6,57 @@
 <meta name="theme-color" content="#1a1f27">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#f4f5f7;--t:#14181f;--ok:#1a8f4c;--w:#d68a00;--b:#d23b3b}
+:root{--bg:#f4f5f7;--t:#14181f}
 @media(prefers-color-scheme:dark){:root{--bg:#101318;--t:#eef1f5}}
 *{box-sizing:border-box}
 body{margin:0 auto;max-width:480px;padding:14px;background:var(--bg);color:var(--t);font:16px system-ui,sans-serif}
 .tabs{display:flex;gap:8px;margin-bottom:14px}
 .tabs button{flex:1;padding:12px;border:0;border-radius:12px;background:#8883;color:var(--t);font:600 17px system-ui;cursor:pointer}
 .tabs button.on{background:var(--t);color:var(--bg)}
-.card{border-radius:22px;padding:20px;margin-bottom:14px;color:#fff;background:var(--ok)}
-.card.warn{background:var(--w)}.card.bad{background:var(--b)}
-.when{font-size:15px;opacity:.9;font-weight:600;letter-spacing:.3px}
-.big{font-size:64px;line-height:1.1;margin:6px 0 0}
-.v{font-size:30px;font-weight:800;line-height:1.15;margin:4px 0 14px}
+.card{border-radius:22px;margin-bottom:14px;overflow:hidden;color:var(--ink,#fff);background:var(--c2)}
+.card.past{opacity:.5}
+.scene{display:block;width:100%;height:auto;background:linear-gradient(var(--c1),var(--c2))}
+.body{padding:6px 20px 20px}
+.when{font-size:15px;font-weight:600}
+.v{font-size:29px;font-weight:800;line-height:1.15;margin:4px 0 12px;text-wrap:balance}
+.verd{display:inline-block;background:var(--ink,#fff);color:var(--c2);border-radius:999px;padding:7px 15px;font-size:18px;font-weight:800}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
+.nums b{display:block;font-size:23px;line-height:1.2}
+.nums span{font-size:14px;line-height:1.3;display:block}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{background:#0003;border-radius:999px;padding:7px 13px;font-size:17px;font-weight:700}
-.tip{background:#fff3;border-radius:999px;padding:7px 13px;font-size:16px;font-weight:700}
-details{margin-top:14px;font-size:15px;line-height:1.6;opacity:.95}
+.chip{border:1.5px solid;border-radius:999px;padding:6px 12px;font-size:16px;font-weight:700}
+details{margin-top:16px;font-size:15px;line-height:1.6}
 summary{cursor:pointer;font-weight:600}
+.day{background:#8882;border-radius:22px;padding:16px 20px;margin-bottom:14px}
+.day h1{font-size:24px;line-height:1.2;margin:0 0 4px}
+.day p{margin:0;font-size:16px;line-height:1.45}
+.link{display:block;margin:4px auto 20px;padding:12px;border:0;background:none;color:var(--t);font:600 15px system-ui;text-decoration:underline;cursor:pointer}
+.scene .mv{animation:mv var(--d,1s) linear infinite}
+.scene .rueda{transform-box:fill-box;transform-origin:center;animation:gira 1.2s linear infinite}
+.scene .rayo{animation:rayo 4s infinite}
+@keyframes mv{to{transform:translate(var(--dx,0),var(--dy,0))}}
+@keyframes gira{to{transform:rotate(360deg)}}
+@keyframes rayo{0%,88%,94%{opacity:1}91%,97%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.scene *{animation:none!important}}
 #msg{text-align:center;opacity:.7;padding:30px}
 </style></head><body>
 <div class="tabs"><button id="d0" class="on">Hoy</button><button id="d1">Mañana</button></div>
 <div id="out"><div id="msg">Cargando…</div></div>
 <script>
-const P_WARN=25, P_BAD=50, MM_WARN=0.1, MM_BAD=0.5;
+const P_WARN=25, P_BAD=50;
+// intensidad de lluvia en mm por hora: llovizna, lluvia, lluvia fuerte, diluvio
+const MM=[0.1,0.5,2,5];
 // viento: cuenta sobre todo el que viene de frente (km/h)
 const HEAD_WARN=12, HEAD_BAD=25, HGUST_WARN=25, HGUST_BAD=40, SIDE_WARN=40;
+const TAIL=10;                       // desde acá el viento a favor se nota
+const CALOR=30, CALOR_MAX=35, FRIO=8, UV_ALTO=6;   // sensación térmica y UV
+const GUST_AUTO=65;                  // ráfaga (de cualquier lado) para dejar la bici
 const CASA=[-38.00686526040697,-57.587157337493366], TRAB=[-37.9778059555594,-57.56362714424796], GYM=[-38.01365766375107,-57.595215540385105];
 function rumbo(a,c){const f=rad(a[0]),g=rad(c[0]),l=rad(c[1]-a[1]);
   return (Math.atan2(Math.sin(l)*Math.cos(g),Math.cos(f)*Math.sin(g)-Math.sin(f)*Math.cos(g)*Math.cos(l))*180/Math.PI+360)%360;}
 const TRIPS=[
-  {n:"🏢 Ida al trabajo",t:"7:30",h:[7,8],pts:[CASA,TRAB]},
-  {n:"🏋️ Vuelta al gym",t:"16:00",h:[16,17],pts:[TRAB,CASA,GYM]}
+  {n:"🏢 Ida al trabajo",c:"la ida",t:"7:30",h:[7,8],pts:[CASA,TRAB]},
+  {n:"🏋️ Vuelta al gym",c:"la vuelta",t:"16:00",h:[16,17],pts:[TRAB,CASA,GYM]}
 ];
 function rad(d){return d*Math.PI/180}
 TRIPS.forEach(t=>{
@@ -49,12 +69,12 @@ TRIPS.forEach(t=>{
 });
 const C=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
 const nom=d=>C[Math.round(d/22.5)%16];
-let day=0, ready=false;
+let day=new Date().getHours()>=17?1:0, ready=false, guia=false;   // después de la vuelta, abre en Mañana
 
 // Varias fuentes: Open-Meteo devuelve en una sola llamada los modelos de distintos servicios meteorológicos
 const MODELS=[["ecmwf_ifs025","ECMWF (Europa)"],["gfs_seamless","GFS (EE.UU.)"],["icon_seamless","ICON (Alemania)"],
   ["gem_seamless","GEM (Canadá)"],["ukmo_seamless","UKMO (R. Unido)"],["meteofrance_seamless","Météo-France"]];
-const VARS="precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,apparent_temperature,cloud_cover,uv_index,visibility,is_day";
+const VARS="precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,apparent_temperature,cloud_cover,uv_index,visibility,is_day,weather_code";
 const url=t=>`https://api.open-meteo.com/v1/forecast?latitude=${t.lat}&longitude=${t.lon}&hourly=${VARS}`+
   `&forecast_days=2&wind_speed_unit=kmh&timezone=America%2FArgentina%2FBuenos_Aires`;
 async function getJSON(u){const r=await fetch(u); if(!r.ok)throw new Error(r.status); return r.json();}
@@ -75,87 +95,193 @@ const sum=a=>a.reduce((x,y)=>x+y,0), mean=a=>a.length?sum(a)/a.length:null;
 const median=a=>{a=num(a).sort((x,y)=>x-y); if(!a.length)return null; const m=a.length>>1; return a.length%2?a[m]:(a[m-1]+a[m])/2;};
 const F={avg:a=>mean(a),max:a=>a.length?Math.max(...a):null,min:a=>a.length?Math.min(...a):null,sum:a=>a.length?sum(a):null};
 
-function render(){
-  const out=document.getElementById("out"); out.innerHTML="";
-  TRIPS.forEach(tr=>{
-    const ix=tr.h.map(h=>day*24+h);
-    const ser=(k,m)=>num(ix.map(i=>(tr.data[m?k+"_"+m:k]||[])[i]));
-    // estadísticas de cada modelo para el horario del viaje
-    const S=tr.models.map(([m,name])=>{
-      const p=ser("precipitation",m), w=ser("wind_speed_10m",m), d=ser("wind_direction_10m",m);
-      if(!p.length||!w.length)return null;
-      let u=0,v=0; w.forEach((s,i)=>{if(d[i]!=null){u+=s*Math.sin(rad(d[i]));v+=s*Math.cos(rad(d[i]));}});
-      return {name,mm:sum(p),prob:F.max(ser("precipitation_probability",m)),avg:mean(w),
-        gust:F.max(ser("wind_gusts_10m",m))??F.max(w),u,v};
-    }).filter(Boolean);
-    if(!S.length){out.insertAdjacentHTML("beforeend",`<div id="msg">${tr.n}: sin datos</div>`);return;}
-    const n=S.length;
-    // mediana entre modelos para el resto de variables
-    const cmb=(k,f)=>median(tr.models.map(([m])=>F[f](ser(k,m))));
-
-    const mm=median(S.map(s=>s.mm)), agree=S.filter(s=>s.mm>=MM_WARN).length;
-    const eps=num(S.map(s=>s.prob));
-    const prob=Math.round(n==1?(eps[0]??agree*100):eps.length?(mean(eps)+100*agree/n)/2:100*agree/n);
-    const avg=median(S.map(s=>s.avg)), gust=median(S.map(s=>s.gust)), gustMax=Math.max(...S.map(s=>s.gust));
-    const dFrom=(Math.atan2(sum(S.map(s=>s.u)),sum(S.map(s=>s.v)))*180/Math.PI+360)%360;
-    const dudoso=n>2&&agree/n>=.3&&agree/n<=.7;
-    // por tramo: de frente = viento * cos(ángulo), lateral = viento * sen(ángulo)
-    const L=tr.legs.map(l=>{const a=rad(dFrom-l.r);return{w:l.w,c:Math.cos(a),s:Math.sin(a)};});
-    const head=L.reduce((x,l)=>x+l.w*avg*l.c,0), side=L.reduce((x,l)=>x+l.w*avg*l.s,0);
-    const ap=Math.round(cmb("apparent_temperature","avg")), temp=Math.round(cmb("temperature_2m","avg"));
-    const nubes=cmb("cloud_cover","avg")??0, uv=cmb("uv_index","max")??0, vis=cmb("visibility","min")??1e9;
-    const oscuro=tr.models.some(([m])=>ser("is_day",m).includes(0));
-
-    const rainB=prob>=P_BAD||mm>=MM_BAD, rainW=prob>=P_WARN||mm>=MM_WARN;
+// Junta todos los modelos en un solo resumen del viaje
+function medir(tr){
+  const ix=tr.h.map(h=>day*24+h);
+  const ser=(k,m,i=ix)=>num(i.map(x=>(tr.data[m?k+"_"+m:k]||[])[x]));
+  // Open-Meteo da la lluvia acumulada de la hora ANTERIOR: el valor de las 8 es lo que cae de 7 a 8
+  const antes=[ix[0]], durante=[ix[1]];
+  const S=tr.models.map(([m,name])=>{
+    const p=ser("precipitation",m,durante), w=ser("wind_speed_10m",m), d=ser("wind_direction_10m",m);
+    if(!p.length||!w.length)return null;
+    let u=0,v=0; w.forEach((s,i)=>{if(d[i]!=null){u+=s*Math.sin(rad(d[i]));v+=s*Math.cos(rad(d[i]));}});
+    const wc=ser("weather_code",m);
+    return {name,mm:p[0],prev:ser("precipitation",m,antes)[0]??0,prob:F.max(ser("precipitation_probability",m,durante)),avg:mean(w),
+      gust:F.max(ser("wind_gusts_10m",m))??F.max(w),u,v,tor:wc.length?wc.some(c=>c>=95):null};
+  }).filter(Boolean);
+  if(!S.length)return null;
+  const n=S.length, cmb=(k,f)=>median(tr.models.map(([m])=>F[f](ser(k,m))));
+  const mm=median(S.map(s=>s.mm)), agree=S.filter(s=>s.mm>=MM[0]).length, eps=num(S.map(s=>s.prob));
+  const prob=Math.round(n==1?(eps[0]??agree*100):eps.length?(mean(eps)+100*agree/n)/2:100*agree/n);
+  const avg=median(S.map(s=>s.avg)), gust=median(S.map(s=>s.gust));
+  const dFrom=(Math.atan2(sum(S.map(s=>s.u)),sum(S.map(s=>s.v)))*180/Math.PI+360)%360;
+  // por tramo: de frente = viento * cos(ángulo), lateral = viento * sen(ángulo)
+  const L=tr.legs.map(l=>{const a=rad(dFrom-l.r);return{w:l.w,c:Math.cos(a),s:Math.sin(a)};});
+  const tor=S.filter(s=>s.tor!=null), conT=tor.filter(s=>s.tor).length;
+  return {S,n,mm,agree,prob,avg,gust,dFrom,gustMax:Math.max(...S.map(s=>s.gust)),
+    prev:median(S.map(s=>s.prev)), dudoso:n>2&&agree/n>=.3&&agree/n<=.7,
+    head:L.reduce((x,l)=>x+l.w*avg*l.c,0), side:L.reduce((x,l)=>x+l.w*avg*l.s,0),
     // se evalúa el peor tramo
-    const headAvg=Math.max(0,...L.map(l=>avg*l.c)), headGust=Math.max(0,...L.map(l=>gust*l.c)), sideGust=Math.max(...L.map(l=>Math.abs(gust*l.s)));
-    const windB=headAvg>=HEAD_BAD||headGust>=HGUST_BAD;
-    const headW=headAvg>=HEAD_WARN||headGust>=HGUST_WARN, windW=headW||sideGust>=SIDE_WARN;
-    const fog=vis<2000;
-    let lvl="ok", big="😎", txt="Salí tranquilo";
-    if(nubes>=60){big="☁️";}
-    if(rainB&&windB){lvl="bad";big="⛈";txt="Lluvia y viento en contra";}
-    else if(rainB){lvl="bad";big="☔";txt="Te mojás: capa de lluvia";}
-    else if(windB){lvl="bad";big="💨";txt="Viento en contra fuerte";}
-    else if(rainW){lvl="warn";big="🌦";txt="Puede llover: llevá capa";}
-    else if(windW){lvl="warn";big="💨";txt=headW?"Viento en contra":"Ráfagas de costado";}
-    else if(fog){lvl="warn";big="🌫";txt="Niebla: ojo";}
-
-    const dir=Math.abs(head)<10?"de costado":head>0?"en contra":"a favor";
-    const tips=[];
-    if(dudoso)tips.push("🤷 Modelos no coinciden");
-    if(oscuro)tips.push("🔦 Luces");
-    if(fog&&txt!="Niebla: ojo")tips.push("🌫 Niebla");
-    if(ap<=8)tips.push("🧤 Abrigate");
-    if(ap>=30)tips.push("💧 Agua");
-    if(uv>=6)tips.push("🧴 Protector");
-    const cielo=nubes<25?"☀️ Soleado":nubes<60?"🌤 Parcial":"☁️ Nublado";
-    const fuentes=S.map(s=>`${s.name}: ${s.mm.toFixed(1)} mm${s.prob!=null?` (${Math.round(s.prob)}%)`:""} · ${Math.round(s.avg)} km/h, ráf. ${Math.round(s.gust)}`).join("<br>");
-
-    out.insertAdjacentHTML("beforeend",`<div class="card ${lvl}">
-      <div class="when">${tr.n} · ${tr.t}</div>
-      <div class="big">${big}</div>
-      <div class="v">${txt}</div>
-      <div class="chips">
-        <span class="chip">🌧 ${prob}%</span>
-        <span class="chip">💨 ${Math.round(avg)} ${dir}</span>
-        <span class="chip">🌡 ${ap}°</span>
-        ${n>1?`<span class="chip">📊 ${agree}/${n} ven lluvia</span>`:""}
-        ${tips.map(t=>`<span class="tip">${t}</span>`).join("")}
-      </div>
-      <details><summary>Ver detalle</summary>
-        ${cielo} · UV ${uv.toFixed(0)}<br>
-        Lluvia: ${mm.toFixed(1)} mm${n>1?" (mediana)":""}<br>
-        Viento del ${nom(dFrom)} · ráfagas ${Math.round(gust)} km/h${gustMax>gust+5?` (hasta ${Math.round(gustMax)})`:""}<br>
-        Temp. ${temp}° (sensación ${ap}°)
-        ${Math.abs(side)>=5?`<br>Lateral ${side>0?"derecha":"izquierda"} ${Math.round(Math.abs(side))} km/h`:""}
-        ${n>1?`<br><br><b>Por fuente (${n}):</b><br>${fuentes}`:""}
-      </details></div>`);
-  });
+    headAvg:Math.max(0,...L.map(l=>avg*l.c)), headGust:Math.max(0,...L.map(l=>gust*l.c)), sideGust:Math.max(...L.map(l=>Math.abs(gust*l.s))),
+    ap:cmb("apparent_temperature","avg"), temp:cmb("temperature_2m","avg"),
+    nubes:cmb("cloud_cover","avg")??0, uv:cmb("uv_index","max")??0, vis:cmb("visibility","min")??1e9,
+    oscuro:tr.models.some(([m])=>ser("is_day",m).includes(0)), tormenta:conT>0&&conT/tor.length>=.3};
 }
-["d0","d1"].forEach((id,i)=>document.getElementById(id).onclick=()=>{
-  day=i; d0.classList.toggle("on",i==0); d1.classList.toggle("on",i==1); if(ready)render();
-});
+
+// Color = qué clima manda. Tono = cuánto. [arriba, abajo, tinta]
+const COL={
+  ideal:["#4cc27e","#147a41"], favor:["#35c9c2","#0b706b"],
+  lluvia1:["#d6ecfb","#a9d6f7","#0b2a45"], lluvia2:["#4f9fe8","#1b69b8"], lluvia3:["#2a66b8","#174488"], lluvia4:["#1d3a6b","#0d1f45"],
+  contra1:["#e988b6","#b32f69"], contra2:["#b8326f","#7d1246"],
+  ambos1:["#ab92ec","#6b46c1"], ambos2:["#6a3fc0","#3d1c85"],
+  tormenta:["#4a3668","#1d1430"],
+  sol:["#fff0a8","#ffd02e","#3a2c00"], calor1:["#ffc37d","#f58a2c","#2e1400"], calor2:["#ea5a36","#b02216"],
+  frio:["#f4fbfe","#cfe7f1","#12384a"], niebla:["#b9c0c7","#626b74"]
+};
+
+// Decide color, texto, qué llevar y si conviene la bici
+function decidir(m){
+  let ll=MM.filter(x=>m.mm>=x).length; if(!ll&&m.prob>=P_WARN)ll=1;
+  const vB=m.headAvg>=HEAD_BAD||m.headGust>=HGUST_BAD, vW=m.headAvg>=HEAD_WARN||m.headGust>=HGUST_WARN;
+  const lado=m.sideGust>=SIDE_WARN, fog=m.vis<2000, ap=m.ap??18;
+  const auto=m.tormenta||ll>=4||(ll>=3&&vB)||m.gust>=GUST_AUTO;
+  const LL=["",m.mm<MM[0]||m.prob<P_BAD?"Puede llover":"Llovizna","Lluvia","Lluvia fuerte","Diluvio"][ll];
+  let k,txt;
+  if(m.tormenta){k="tormenta";txt="Tormenta eléctrica";}
+  else if(ll&&vW){k=ll>=3||vB?"ambos2":"ambos1";txt=LL+(vB?" y mucho viento en contra":" y viento en contra");}
+  else if(ll){k="lluvia"+ll;txt=LL+(m.head<=-TAIL?", viento a favor":"");}
+  else if(vB){k="contra2";txt="Mucho viento en contra";}
+  else if(m.gust>=GUST_AUTO){k="contra2";txt="Ráfagas peligrosas";}
+  else if(ap>=CALOR_MAX){k="calor2";txt="Calor extremo";}
+  else if(fog){k="niebla";txt="Niebla: hacete ver";}
+  else if(vW){k="contra1";txt="Viento en contra";}
+  else if(lado){k="contra1";txt="Ráfagas de costado";}
+  else if(ap>=CALOR){k="calor1";txt="Mucho calor";}
+  else if(ap<=FRIO){k="frio";txt=ap<=3?"Frío fuerte":"Está frío";}
+  else if(m.uv>=UV_ALTO){k="sol";txt="Sol fuerte";}
+  else if(m.head<=-TAIL){k="favor";txt="Viento a favor";}
+  else{k="ideal";txt="Ideal para la bici";}
+
+  // ropa por sensación térmica + extras. "extra" es lo que hay que acordarse de llevar
+  const ropa=ap<=3?["🧥 Campera gruesa","🧤 Guantes"]:ap<=FRIO?["🧥 Campera abrigada","🧤 Guantes"]:ap<=14?["🧥 Campera"]:ap<=20?["🧶 Buzo liviano"]:["👕 Remera"];
+  const extra=[];
+  if(ll||m.tormenta)extra.push("☔ Capa");
+  if(ll>=2)extra.push("👟 Calzado de repuesto");
+  if(m.uv>=UV_ALTO)extra.push("🧴 Protector");
+  if(ap>=CALOR)extra.push("💧 Agua");
+  if(m.oscuro||fog||ll>=3)extra.push("🔦 Luces");
+  const ojo=[];
+  if(!ll&&m.prev>=.2)ojo.push("⚠️ Piso mojado");
+  if(fog&&k!="niebla")ojo.push("🌫 Niebla");
+  if(lado&&txt!="Ráfagas de costado")ojo.push("↔️ Ráfagas de costado");
+  if(m.dudoso)ojo.push("🤷 Pronóstico dudoso");
+  const verd=auto?"🚗 Mejor auto":ll?"🚲 Bici con capa":vB?"🚲 Bici, salí antes":ap>=CALOR_MAX?"🚲 Bici, sin apuro":"🚲 Andá en bici";
+  return {k,txt,ll,auto,fog,vB,vW,lado,ropa,extra,ojo,verd};
+}
+
+// Dibujo: la bici siempre va hacia la derecha, así el viento se ve como lo sentís vos
+function escena(m,d){
+  const R=i=>{const x=Math.sin(i*127.1+3.7)*43758.5;return x-Math.floor(x);};
+  const ink=COL[d.k][2]||"#fff", H=150, viento=m.head, sopla=viento>0?-1:1; let s="";
+  if(m.oscuro){
+    for(let i=0;i<14;i++)s+=`<circle cx="${(R(i)*400).toFixed(0)}" cy="${(R(i+50)*70).toFixed(0)}" r="1.3" fill="${ink}" opacity=".7"/>`;
+    if(m.nubes<60&&!d.ll)s+=`<path d="M338 20a22 22 0 1 0 18 34a18 18 0 0 1-18-34z" fill="#fff3c4"/>`;
+  }else if(m.nubes<60&&!d.ll&&!m.tormenta&&!d.fog){
+    const r=d.k[0]=="c"&&d.k[1]=="a"?30:22;
+    s+=`<circle cx="335" cy="44" r="${r}" fill="${d.k=="sol"||d.k=="calor1"?"#fff":"#ffe27a"}"/>`;
+    for(let a=0;a<360;a+=45)s+=`<path d="M335 ${44-r-6}v-9" stroke="${d.k=="sol"||d.k=="calor1"?"#fff":"#ffe27a"}" stroke-width="4" stroke-linecap="round" transform="rotate(${a} 335 44)"/>`;
+  }
+  const nn=m.tormenta||d.ll>=3?4:d.ll?3:m.nubes>=60?3:m.nubes>=25?1:0, gris=m.tormenta||d.ll>=3;
+  for(let i=0;i<nn;i++){const x=[70,205,320,140][i],y=[34,26,36,44][i];
+    s+=`<path d="M${x-42} ${y+16}a15 15 0 0 1 4-29a24 24 0 0 1 45-5a18 18 0 0 1 31 34z" fill="${gris?"#aab4c6":"#fff"}" opacity="${gris?.75:.85}"/>`;}
+  if(d.fog)for(let i=0;i<5;i++)s+=`<rect x="${i%2?-20:40}" y="${22+i*22}" width="${300+i*18}" height="9" rx="5" fill="#fff" opacity=".5"/>`;
+  if(m.tormenta)s+=`<path class="rayo" d="M262 46l-22 38h15l-9 32 32-44h-17l13-26z" fill="#ffd93b"/>`;
+  if(d.ll||m.tormenta){
+    const c=Math.max(d.ll,m.tormenta?3:0), dx=Math.max(-90,Math.min(90,-viento*2.4)), largo=.06+c*.025;
+    let g="";
+    for(let i=0;i<[0,14,30,54,90][c];i++){const x=R(i)*580-90,y=R(i+200)*H;
+      for(const q of[0,-1])g+=`M${(x+q*dx).toFixed(0)} ${(y+q*H).toFixed(0)}l${(dx*largo).toFixed(1)} ${(H*largo).toFixed(1)}`;}
+    s+=`<g class="mv" style="--dx:${dx}px;--dy:${H}px;--d:${[0,1.3,1,.75,.55][c]}s"><path d="${g}" fill="none" stroke="${d.k=="lluvia1"?"#1b69b8":"#cfe8ff"}" stroke-width="${1.4+c*.35}" stroke-linecap="round"/></g>`;
+  }
+  // ráfagas: flechas en el sentido en que sopla, más cuanto más fuerte
+  const fuerza=d.vB||m.gust>=GUST_AUTO?7:d.vW||d.lado?5:viento<=-TAIL?4:0;
+  if(fuerza){let g="";
+    for(let i=0;i<fuerza;i++){const x=(i*400/fuerza+R(i)*30),y=48+(i*37%66),w=(34+R(i+9)*26)*sopla;
+      for(const q of[-400,0,400])g+=`M${(x+q).toFixed(0)} ${y}h${w.toFixed(0)}m${-7*sopla} -6l${7*sopla} 6l${-7*sopla} 6`;}
+    const cruz=d.lado&&!d.vW?' transform="rotate(62 200 75)"':"";
+    s+=`<g${cruz}><g class="mv" style="--dx:${400*sopla}px;--d:${d.vB?2.2:4}s"><path d="${g}" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".75"/></g></g>`;}
+  s+=`<path d="M0 142H400" stroke="${ink}" stroke-width="3" opacity=".55"/>`;
+  if(d.auto)s+=`<g transform="translate(150 92)"><path d="M4 40V25q0-6 7-7l14-2L38 3q3-3 8-3h22q5 0 8 3l12 13 10 3q6 2 6 8v13z" fill="${ink}"/><path d="M34 16l9-9h11v9zM59 7h9l8 9H59z" fill="${COL[d.k][0]}"/>
+    ${[26,82].map(x=>`<circle cx="${x}" cy="40" r="9" fill="${COL[d.k][1]}" stroke="${ink}" stroke-width="4"/>`).join("")}</g>`;
+  else{
+    const lean=d.vW?8:0;   // con viento en contra va agachado
+    s+=`<g transform="translate(160 74)" fill="none" stroke="${ink}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      ${[14,66].map(x=>`<g class="rueda"><circle cx="${x}" cy="52" r="14" stroke-width="3.5"/><path d="M${x-13} 52h26M${x} 39v26" stroke-width="1.3"/></g>`).join("")}
+      <path d="M14 52L28 30H56L38 52H14M28 30L38 52M66 52L54 24h7" stroke-width="3"/>
+      <path d="M27 24L${46+lean/2} ${4+lean}L58 23M27 24L44 36L38 52" stroke-width="5.5"/>
+      <circle cx="${51+lean}" cy="${-7+lean*1.4}" r="7" fill="${ink}" stroke="none"/></g>`;
+    if(d.extra.includes("🔦 Luces"))s+=`<path d="M224 100l74-14v34z" fill="#fff3c4" opacity=".55"/>`;
+  }
+  return `<svg class="scene" viewBox="0 0 400 ${H}" aria-hidden="true">${s}</svg>`;
+}
+
+function tarjeta(tit,m,d,det="",past=false){
+  const c=COL[d.k], dir=m.avg<8?"suave":Math.abs(m.head)<TAIL?"de costado":m.head>0?"en contra":"a favor";
+  return `<div class="card${past?" past":""}" style="--c1:${c[0]};--c2:${c[1]};--ink:${c[2]||"#fff"}">${escena(m,d)}<div class="body">
+    <div class="when">${tit}${past?" · ya pasó":""}</div>
+    <div class="v">${d.txt}</div>
+    <div class="verd">${d.verd}</div>
+    <div class="nums"><div><b>${m.prob}%</b><span>lluvia<br>${m.mm.toFixed(1)} mm/h</span></div>
+      <div><b>${Math.round(m.avg)}</b><span>km/h viento<br>${dir}</span></div>
+      <div><b>${m.ap==null?"–":Math.round(m.ap)+"°"}</b><span>sensación<br>térmica</span></div></div>
+    <div class="chips">${[...d.ropa,...d.extra,...d.ojo].map(t=>`<span class="chip">${t}</span>`).join("")}</div>${det}</div></div>`;
+}
+
+function detalle(m){
+  const cielo=m.nubes<25?"☀️ Soleado":m.nubes<60?"🌤 Parcial":"☁️ Nublado";
+  const fuentes=m.S.map(s=>`${s.name}: ${s.mm.toFixed(1)} mm${s.prob!=null?` (${Math.round(s.prob)}%)`:""} · ${Math.round(s.avg)} km/h, ráf. ${Math.round(s.gust)}`).join("<br>");
+  return `<details><summary>Ver detalle</summary>
+    ${cielo} · UV ${m.uv.toFixed(0)}<br>
+    Lluvia: ${m.mm.toFixed(1)} mm${m.n>1?` (mediana) · ${m.agree} de ${m.n} modelos ven lluvia`:""}<br>
+    Viento del ${nom(m.dFrom)} · ráfagas ${Math.round(m.gust)} km/h${m.gustMax>m.gust+5?` (hasta ${Math.round(m.gustMax)})`:""}
+    ${m.temp==null?"":`<br>Temp. ${Math.round(m.temp)}°`}
+    ${Math.abs(m.side)>=5?`<br>Lateral ${m.side>0?"derecha":"izquierda"} ${Math.round(Math.abs(m.side))} km/h`:""}
+    ${m.n>1?`<br><br><b>Por fuente (${m.n}):</b><br>${fuentes}`:""}</details>`;
+}
+
+// Resumen del día: si salís en bici también tenés que poder volver
+function resumen(v){
+  v=v.filter(x=>x.d&&!x.past); if(!v.length)return "";
+  const malos=v.filter(x=>x.d.auto), cuando=v.length<TRIPS.length?v[0].tr.c[0].toUpperCase()+v[0].tr.c.slice(1):day?"Mañana":"Hoy";
+  const items=[...new Set(v.flatMap(x=>x.d.extra))].map(e=>{const q=v.filter(x=>x.d.extra.includes(e));
+    return e+(v.length>1&&q.length==1?` (para ${q[0].tr.c})`:"");});
+  if(malos.length)return `<div class="day"><h1>🚗 ${cuando}: mejor auto</h1><p>${malos.map(x=>`${x.d.txt} en ${x.tr.c}`).join(". ")}.</p></div>`;
+  return `<div class="day"><h1>🚲 ${cuando}: andá en bici</h1><p>${items.length?"Llevá "+items.join(", ")+".":"No hace falta llevar nada extra."}</p></div>`;
+}
+
+// Guía de colores: situaciones inventadas que pasan por la misma decisión que el pronóstico real
+const BASE={mm:0,prob:0,prev:0,avg:6,gust:12,head:0,side:0,headAvg:0,headGust:0,sideGust:0,ap:21,nubes:10,uv:3,vis:2e4,oscuro:false,tormenta:false,dudoso:false};
+const contra=(a,g)=>({avg:a,gust:g,head:a,headAvg:a,headGust:g});
+const GUIA=[{},{avg:20,gust:30,head:-19,nubes:40},{uv:8,ap:25},{ap:32,uv:8},{ap:37,uv:9},{ap:5,oscuro:true},{vis:500,ap:12,nubes:90},
+  contra(17,28),contra(32,48),{avg:28,gust:45,head:3,sideGust:45},
+  {mm:.2,prob:40,nubes:80},{mm:1.2,prob:75,nubes:95,ap:16},{mm:3,prob:90,nubes:100,ap:15},{mm:7,prob:98,nubes:100,ap:14},
+  {mm:1,prob:80,nubes:95,ap:13,...contra(18,30)},{mm:3,prob:90,nubes:100,ap:11,...contra(32,50)},{mm:4,prob:90,nubes:100,tormenta:true,...contra(20,38)}
+].map(x=>({...BASE,...x}));
+
+function render(){
+  const out=document.getElementById("out");
+  d0.classList.toggle("on",!guia&&day==0); d1.classList.toggle("on",!guia&&day==1);
+  if(guia){
+    out.innerHTML=`<div class="day"><h1>Guía de colores</h1><p>El color dice qué clima manda y el tono, cuánto. Son ejemplos, no el pronóstico.</p></div>`+GUIA.map(m=>tarjeta("Ejemplo",m,decidir(m))).join("");
+  }else{
+    const h=new Date().getHours();
+    const v=TRIPS.map(tr=>{const m=medir(tr);return{tr,m,d:m&&decidir(m),past:day==0&&h>=tr.h[1]};});
+    out.innerHTML=resumen(v)+v.map(({tr,m,d,past})=>m?tarjeta(`${tr.n} · ${tr.t}`,m,d,detalle(m),past):`<div id="msg">${tr.n}: sin datos</div>`).join("");
+  }
+  out.insertAdjacentHTML("beforeend",`<button class="link" id="g">${guia?"Volver al pronóstico":"Ver guía de colores"}</button>`);
+  document.getElementById("g").onclick=()=>{guia=!guia;render();scrollTo(0,0);};
+}
+["d0","d1"].forEach((id,i)=>document.getElementById(id).onclick=()=>{day=i;guia=false;if(ready)render();});
 load();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
 </script></body></html>
